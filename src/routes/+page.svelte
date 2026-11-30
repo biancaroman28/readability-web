@@ -43,7 +43,7 @@
     return value;
   }
 
-  async function call(action: string, payload: Record<string, string | number> = {}) {
+  async function call(action: string, payload: Record<string, string | number | boolean> = {}) {
     if (pending) return;
     const version = sessionVersion;
     pending = true;
@@ -92,8 +92,10 @@
 <svelte:head><title>Readability Experiment</title></svelte:head>
 
 {#if session?.enrolled}
-  <StepScreen step={session.step} total={session.total} {pending} {error} bind:selected
-    oncontinue={(pas, letter) => call('answer', { pas, letter })} onleave={leaveSession} />
+  {#key session.step?.pas}
+    <StepScreen step={session.step} total={session.total} {pending} {error} bind:selected
+      oncontinue={(pas, letter, timing) => call('answer', { pas, letter, ...timing })} onleave={leaveSession} />
+  {/key}
 {:else}
   <main>
     <h1>Readability Experiment</h1>

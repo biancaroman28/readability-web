@@ -6,3 +6,10 @@ export type Step =
 
 export type Session = { enrolled: false } | { enrolled: true; step: Step | null; total: number };
 
+
+export type PairTiming = {
+  text_a_ms: number;
+  text_b_ms: number;
+  decision_ms: number;
+  tab_hidden: boolean;
+};
