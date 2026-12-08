@@ -57,12 +57,9 @@
   });
 </script>
 
-{#snippet fragment(label: 'A' | 'B', text: string, attribution: Extract<Step, { tip: 'pereche' }>['attributionA'])}
+{#snippet fragment(label: 'A' | 'B', text: string)}
   <strong>Text {label}</strong>
   <span>„{text}”</span>
-  {#if attribution}
-    <span class="attribution">{attribution.author}, <cite>{attribution.title}</cite>{attribution.year ? ' (' + attribution.year + ')' : ''}</span>
-  {/if}
 {/snippet}
 
 <svelte:document onvisibilitychange={visibilityChanged} />
@@ -77,19 +74,18 @@
         <div class="pair" role="group" aria-label="Fragmente" bind:this={pair}>
           {#each labels as label}
             {@const text = label === 'A' ? step.fragmentA : step.fragmentB}
-            {@const source = label === 'A' ? step.attributionA : step.attributionB}
             {@const masked = phase !== label.toLowerCase()}
             {#if phase === 'compare'}
               <button type="button" aria-pressed={selected === label} disabled={pending || !!timing}
                 onclick={() => { selected = label; }}>
-                {@render fragment(label, text, source)}
+                {@render fragment(label, text)}
               </button>
             {:else}
               <article class="reading" class:masked={masked} tabindex="-1" aria-hidden={masked} inert={masked}>
                 {#if masked}
                   <strong>Text {label}</strong>
                 {:else}
-                  {@render fragment(label, text, source)}
+                  {@render fragment(label, text)}
                 {/if}
               </article>
             {/if}
@@ -190,7 +186,6 @@
   .reading { box-sizing: border-box; min-width: 0; min-height: 18rem; align-self: start; background: #fff; border: 1px solid #a4b3c7;
     border-radius: .75rem; padding: .75rem 1rem; font-size: 1.5rem; line-height: 1.35; }
   .reading.masked { height: 18rem; background: #e5ecf5; }
-  .attribution { align-self: stretch; text-align: right; font-size: 1rem; }
   .options button { display: grid; grid-template-columns: 1.5em minmax(0, 1fr); align-items: center; gap: .75rem; }
   .options strong { font-size: 1.5rem; text-align: center; }
   strong { color: #294974; font-size: 1.375rem; }
