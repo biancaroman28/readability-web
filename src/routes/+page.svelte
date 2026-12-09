@@ -9,6 +9,8 @@
   let name = $state('');
   let email = $state('');
   let selected = $state<Letter>();
+  // Set once the participant leaves the "Începe experimentul" screen after the trial.
+  let introSeen = $state(false);
   let token: string | undefined;
   let sessionVersion = 0;
 
@@ -27,6 +29,7 @@
     pending = false;
     error = '';
     selected = undefined;
+    introSeen = false;
     name = '';
     email = '';
     session = { enrolled: false };
@@ -54,7 +57,7 @@
       if (!origin) throw new Error('Adresa Supabase nu este configurată.');
       const response = await fetch(new URL('/functions/v1/readability', origin), {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Readability-Proof': token },
-        body: JSON.stringify({ action, ...payload }), cache: 'no-store', signal: AbortSignal.timeout(20000)
+        body: JSON.stringify({ action, trial: true, ...payload }), cache: 'no-store', signal: AbortSignal.timeout(20000)
       });
       if (!response.ok) {
         const failure = await response.json().catch(() => null);
@@ -94,6 +97,7 @@
 {#if session?.enrolled}
   {#key session.step?.pas}
     <StepScreen step={session.step} total={session.total} {pending} {error} bind:selected
+      intro={!!session.intro && !introSeen} onstart={() => { introSeen = true; }}
       oncontinue={(pas, letter, timing) => call('answer', { pas, letter, ...timing })} onleave={leaveSession} />
   {/key}
 {:else}

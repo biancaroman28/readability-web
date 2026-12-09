@@ -6,7 +6,7 @@ const index = await readFile('build/index.html', 'utf8');
 assert.match(index, /Readability Experiment/);
 const markers = [
   'raspuns_corect', 'exp_readability25.csv', 'selected_texts.csv', 'verificare_ordine_40.csv', 'selected_texts_160.csv', 'readability_40_100.csv', 'selected_texts_150_sampling.csv',
-  'readability_45_100.csv', 'selected_texts_200.csv', 'grile_200_verificare.csv', 'Pub Year', 'sb_secret_',
+  'readability_45_100.csv', 'selected_texts_200.csv', 'grile_200_verificare.csv', 'Pub Year', 'n_cuvinte', 'trial.json', 'sb_secret_',
   'SUPABASE_SECRET_KEY', 'READABILITY_SERVICE_KEY'
 ];
 let files = 0;

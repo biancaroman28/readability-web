@@ -1,11 +1,17 @@
 <script lang="ts">
+  // The second text can be opened only after the first one has been on screen this long.
+  const READ_DELAY_MS = 5000;
+  // After every screen change, clicks are ignored for this long (double-click guard).
+  const SCREEN_GUARD_MS = 800;
+
   import { tick } from 'svelte';
   import type { Letter, PairTiming, Step } from './participant';
 
-  let { step, total, pending, error, selected = $bindable(), oncontinue, onleave }: {
+  let { step, total, pending, error, selected = $bindable(), intro = false, oncontinue, onleave, onstart }: {
     step: Step | null; total: number; pending: boolean; error: string;
-    selected: Letter | undefined; oncontinue: (pas: number, letter: Letter, timing?: PairTiming) => void | Promise<void>;
-    onleave: () => void
+    selected: Letter | undefined; intro?: boolean;
+    oncontinue: (pas: number, letter: Letter, timing?: PairTiming) => void | Promise<void>;
+    onleave: () => void; onstart?: () => void
   } = $props();
   let heading = $state<HTMLHeadingElement>();
 
@@ -16,29 +22,65 @@
   let hidden = false;
   let timing = $state<PairTiming>();
 
+  // "In progress" flag: a handler that is already running ignores repeated presses.
+  let busy = false;
+  // True for SCREEN_GUARD_MS after each screen change; buttons ignore clicks meanwhile.
+  let guarded = $state(true);
+  let guardTimer: ReturnType<typeof setTimeout> | undefined;
+  function screenChanged() {
+    guarded = true;
+    clearTimeout(guardTimer);
+    guardTimer = setTimeout(() => { guarded = false; }, SCREEN_GUARD_MS);
+  }
+
+  // Countdown shown while the "second text" button waits for READ_DELAY_MS.
+  let clock = $state(0);
+  $effect(() => {
+    if (phase !== 'a' || startedAt === undefined) return;
+    clock = performance.now();
+    const timer = setInterval(() => { clock = performance.now(); }, 200);
+    return () => clearInterval(timer);
+  });
+  const waitLeft = $derived(phase === 'a' && startedAt !== undefined
+    ? Math.max(0, Math.ceil((startedAt + READ_DELAY_MS - clock) / 1000)) : 0);
+
   function visibilityChanged() {
     if (phase !== 'start' && !timing && document.hidden) hidden = true;
   }
 
   async function advance() {
+    if (busy || guarded) return;
     if (phase !== 'start' && startedAt === undefined) return;
     if (phase === 'compare') return;
     const now = performance.now();
-    if (phase === 'a') textAMs = Math.round(now - startedAt!);
-    if (phase === 'b') textBMs = Math.round(now - startedAt!);
-    startedAt = undefined;
-    phase = phase === 'start' ? 'a' : phase === 'a' ? 'b' : 'compare';
-    await tick();
-    // Measure after the new fragment has been inserted in the visible UI.
-    startedAt = performance.now();
-    visibilityChanged();
-    (phase === 'compare' ? heading : pair?.querySelector<HTMLElement>('article:not(.masked)'))?.focus();
+    if (phase === 'a' && now - startedAt! < READ_DELAY_MS) return;
+    busy = true;
+    try {
+      if (phase === 'a') textAMs = Math.round(now - startedAt!);
+      if (phase === 'b') textBMs = Math.round(now - startedAt!);
+      startedAt = undefined;
+      phase = phase === 'start' ? 'a' : phase === 'a' ? 'b' : 'compare';
+      screenChanged();
+      await tick();
+      // Measure after the new fragment has been inserted in the visible UI.
+      startedAt = performance.now();
+      visibilityChanged();
+      (phase === 'compare' ? heading : pair?.querySelector<HTMLElement>('article:not(.masked)'))?.focus();
+    } finally {
+      busy = false;
+    }
   }
 
   const labels = ['A', 'B'] as const;
   let pair = $state<HTMLDivElement>();
 
-  function submit() {
+  function choose(letter: Letter) {
+    if (guarded || pending) return;
+    selected = letter;
+  }
+
+  async function submit() {
+    if (busy || guarded) return;
     if (!step || !selected || pending) return;
     if (step.tip === 'pereche') {
       if (startedAt === undefined) return;
@@ -47,13 +89,33 @@
         decision_ms: Math.round(performance.now() - startedAt), tab_hidden: hidden
       };
     }
-    void oncontinue(step.pas, selected, timing);
+    busy = true;
+    try {
+      await oncontinue(step.pas, selected, timing);
+    } finally {
+      busy = false;
+    }
   }
 
+  function start() {
+    if (busy || guarded) return;
+    busy = true;
+    onstart?.();
+    busy = false;
+  }
+
+  function leave() {
+    if (busy || guarded) return;
+    busy = true;
+    onleave();
+  }
 
   $effect(() => {
     const pas = step?.pas;
-    void tick().then(() => { if (step?.pas === pas) heading?.focus(); });
+    const showingIntro = intro;
+    screenChanged();
+    void tick().then(() => { if (step?.pas === pas && intro === showingIntro) heading?.focus(); });
+    return () => clearTimeout(guardTimer);
   });
 </script>
 
@@ -65,9 +127,16 @@
 <svelte:document onvisibilitychange={visibilityChanged} />
 
 <main>
-  {#if step}
+  {#if step && intro}
+    <h1 tabindex="-1" bind:this={heading}>Începe experimentul</h1>
+    <p class="intro">Antrenamentul s-a încheiat. Urmează perechile experimentului, cu același mod de lucru.</p>
+  {:else if step}
     {@const pas = step.pas}
-    <p class="progress" aria-label="Progres">{pas} / {total}</p>
+    {#if step.trial}
+      <p class="trial-banner" aria-label="Antrenament">Antrenament {step.trial.k}/{step.trial.total}</p>
+    {:else}
+      <p class="progress" aria-label="Progres">{pas} / {total}</p>
+    {/if}
     {#key pas}
       {#if step.tip === 'pereche'}
         <h1 class="question" tabindex="-1" bind:this={heading}>Care text este mai ușor de citit și de înțeles?</h1>
@@ -76,8 +145,8 @@
             {@const text = label === 'A' ? step.fragmentA : step.fragmentB}
             {@const masked = phase !== label.toLowerCase()}
             {#if phase === 'compare'}
-              <button type="button" aria-pressed={selected === label} disabled={pending || !!timing}
-                onclick={() => { selected = label; }}>
+              <button type="button" aria-pressed={selected === label} disabled={pending || !!timing || guarded}
+                class:guarded onclick={() => choose(label)}>
                 {@render fragment(label, text)}
               </button>
             {:else}
@@ -95,8 +164,8 @@
         <h1 class="question" tabindex="-1" bind:this={heading}>{step.question}</h1>
         <div class="options" role="group" aria-label="Variante">
           {#each step.options as option (option.letter)}
-            <button type="button" aria-pressed={selected === option.letter} disabled={pending}
-              onclick={() => { selected = option.letter; }}>
+            <button type="button" aria-pressed={selected === option.letter} disabled={pending || guarded}
+              class:guarded onclick={() => choose(option.letter)}>
               <strong>{option.letter}</strong>
               <span>{option.text}</span>
             </button>
@@ -110,19 +179,25 @@
     <h1 tabindex="-1" bind:this={heading}>Ai terminat sesiunea</h1>
   {/if}
   <div class="session-actions">
-    {#if step?.tip === 'pereche' && phase !== 'compare'}
-      <button type="button" class="continue" disabled={phase !== 'start' && startedAt === undefined} onclick={advance}>
+    {#if step && intro}
+      <button type="button" class="continue" class:guarded disabled={guarded} onclick={start}>Începe experimentul</button>
+    {:else if step?.tip === 'pereche' && phase !== 'compare'}
+      <button type="button" class="continue" class:guarded
+        disabled={guarded || (phase !== 'start' && startedAt === undefined) || waitLeft > 0} onclick={advance}>
         {phase === 'start' ? 'Citește primul text' : phase === 'a' ? 'Citește al doilea text' : 'Alege textul mai ușor'}
+        {#if waitLeft > 0}<span class="countdown" aria-hidden="true">{waitLeft} s</span>{/if}
       </button>
     {:else if step}
-      <button type="button" class="continue" disabled={!selected || pending || (step.tip === 'pereche' && startedAt === undefined)}
+      <button type="button" class="continue" class:guarded
+        disabled={guarded || !selected || pending || (step.tip === 'pereche' && startedAt === undefined)}
         onclick={submit}>
         {pending ? 'Se salvează…' : 'Continuă'}
       </button>
     {/if}
-    <button type="button" class="leave" onclick={onleave}>Ieși din sesiune</button>
+    <button type="button" class="leave" class:guarded disabled={guarded} onclick={leave}>Ieși din sesiune</button>
   </div>
 </main>
+
 
 
 <style>
@@ -177,7 +252,11 @@
   .session-actions .continue { justify-self: start; }
   .leave { grid-column: 2; justify-self: end; font-size: 1.2rem; }
   .continue { background: #dce8f8; color: #000; font-size: 1.2rem; }
-  .continue:disabled { background: #e6ebf2; }
+  .continue:disabled:not(.guarded) { background: #e6ebf2; }
+  .trial-banner { display: inline-block; margin: 0 0 .35rem; padding: .2rem .7rem; border-radius: 999px; background: #fff0cc;
+    border: 1px solid #93601c; color: #5c3a0c; font-size: 1.125rem; line-height: 1.2; }
+  .countdown { margin-inline-start: .5rem; font-size: .95rem; color: #4b5d76; font-variant-numeric: tabular-nums; }
+  .intro { font-size: 1.3rem; line-height: 1.4; margin: 0 0 1rem; }
   .continue:not(:disabled):hover { background: #fff0cc; }
   button:not(:disabled):hover, button[aria-pressed="true"] { background: #fff0cc; border-color: #93601c; }
   button:focus-visible { outline: 3px solid #235695; outline-offset: 3px; }
