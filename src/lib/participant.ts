@@ -39,9 +39,9 @@ export const questionnaire = {
   bac_raspuns: ['Notă', 'Nu am susținut bacalaureatul', 'Nu mai țin minte', 'Prefer să nu răspund']
 } as const;
 
-// placere_lectura and placere_literatura_liceu are scales from 1 (deloc) to 6 (foarte mult).
+// placere_lectura and placere_literatura_liceu are scales from 1 (deloc) to 6 (foarte mult). gen_alt is optional free text, only with gen "Altul".
 export type Questionnaire = {
-  gen: string; placere_lectura: number;
+  gen: string; gen_alt: string | null; placere_lectura: number;
   varsta: string; limba_materna: string; lectura_placere: string; lectura_literatura_romana: string;
   limba_materna_alta: string | null;
   placere_literatura_liceu: number; bac_raspuns: string; nota_bac: number | null;

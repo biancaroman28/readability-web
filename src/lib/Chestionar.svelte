@@ -10,6 +10,7 @@
   } = $props();
 
   let gen = $state('');
+  let genAlta = $state('');
   let varsta = $state('');
   let limba = $state('');
   let limbaAlta = $state('');
@@ -29,6 +30,7 @@
   });
   const gradeInvalid = $derived(bac === 'Notă' && nota.trim() !== '' && grade === null);
   const otherLanguage = $derived(limbaAlta.trim().replace(/\s+/g, ' '));
+  const otherGender = $derived(genAlta.trim().replace(/\s+/g, ' '));
   const complete = $derived(!!gen && placereLectura !== undefined && !!varsta && !!limba && (limba !== 'Altceva' || otherLanguage.length > 0) && !!lectura && !!lecturaRo && placere !== undefined &&
     !!bac && (bac !== 'Notă' || grade !== null));
 
@@ -45,7 +47,7 @@
     busy = true;
     try {
       await onsubmit({
-        gen, placere_lectura: placereLectura!,
+        gen, gen_alt: gen === 'Altul' && otherGender ? otherGender : null, placere_lectura: placereLectura!,
         varsta, limba_materna: limba, limba_materna_alta: limba === 'Altceva' ? otherLanguage : null,
         lectura_placere: lectura, lectura_literatura_romana: lecturaRo,
         placere_literatura_liceu: placere!, bac_raspuns: bac, nota_bac: bac === 'Notă' ? grade : null
@@ -65,7 +67,16 @@
     <fieldset>
       <legend>1. Genul</legend>
       {#each questionnaire.gen as option}
-        <label class="choice"><input type="radio" name="gen" value={option} bind:group={gen} /> {option}</label>
+        {#if option === 'Altul'}
+          <label class="choice grade">
+            <input type="radio" name="gen" value="Altul" bind:group={gen} />
+            <span>Altul:</span>
+            <input class="grade-input other-input" type="text" maxlength="100" autocomplete="off" placeholder="opțional"
+              aria-label="Genul, dacă ai ales „Altul” (opțional)" bind:value={genAlta} oninput={() => { gen = 'Altul'; }} />
+          </label>
+        {:else}
+          <label class="choice"><input type="radio" name="gen" value={option} bind:group={gen} onchange={() => { genAlta = ''; }} /> {option}</label>
+        {/if}
       {/each}
     </fieldset>
 
