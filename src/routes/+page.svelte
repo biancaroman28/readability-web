@@ -131,9 +131,11 @@
   {/key}
 {:else}
   <main>
+    <div class="card">
     <h1>{title}</h1>
     {#if session}
       <p class="purpose">Scopul studiului este să identificăm gradul de dificultate al textelor din programa de liceu la limba și literatura română.</p>
+      <hr />
       <form onsubmit={enroll} aria-busy={pending} novalidate>
         <label>Nume și prenume <input bind:value={name} autocomplete="name" required minlength="2" maxlength="120" /></label>
         <label>Adresă de e-mail
@@ -153,15 +155,21 @@
     {:else}
       <p role="status">Se încarcă…</p>
     {/if}
+    </div>
   </main>
 {/if}
 
 <style>
   :global(body) { margin: 0; background: #eef2f7; color: #17283e; font-family: Calibri, sans-serif; }
-  main { max-width: 38rem; margin: 0 auto; padding: clamp(2rem, 7vh, 4.5rem) 1.25rem 1rem; }
-  h1 { margin: 0 0 1rem; font-size: 1.5rem; line-height: 1.25; }
-  .purpose { font-size: 1.2rem; line-height: 1.45; margin: 0 0 1rem; }
-  form { display: grid; gap: 1rem; background: #fff; border: 1px solid #a4b3c7; border-radius: .75rem; padding: 1.25rem; }
+  main { padding: clamp(2rem, 7vh, 4.5rem) 1.25rem 1rem; }
+  .card { box-sizing: border-box; max-width: 600px; margin: 0 auto;
+    background: #fff; border: 1px solid #a4b3c7; border-radius: .75rem; padding: 1.5rem 1.25rem; }
+  h1 { margin: 0 0 10px; font-size: 1.5rem; font-weight: 700; line-height: 1.25; }
+  p.purpose { font-size: 17px; color: #4a5568; line-height: 1.5; margin: 0 0 24px; }
+  hr { border: 0; border-top: 1px solid #e2e8f0; margin: 0 0 24px; }
+  .card > [role="status"], .card > [role="alert"] { margin-top: 1rem; }
+  .card > button { margin-top: 1rem; }
+  form { display: grid; gap: 1rem; }
   label { display: grid; gap: .35rem; font-size: 1.2rem; }
   .consent { display: flex; align-items: flex-start; gap: .65rem; font-size: 1.1rem; line-height: 1.4; cursor: pointer; }
   .consent input { width: 1.25rem; height: 1.25rem; margin: .15rem 0 0; flex: none; }

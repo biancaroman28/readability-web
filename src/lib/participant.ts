@@ -18,8 +18,8 @@ export type PairTiming = {
 
 // Questionnaire answers, stored with the exact labels shown on the page.
 export const questionnaire = {
-  varsta: ['18-24', '25-34', '35-44', '45-54', '55 sau peste'],
-  limba_materna: ['Română', 'Maghiară', 'Altă limbă', 'Româna și o altă limbă (de la naștere)'],
+  varsta: ['18-24', '25-34', '35-44', '45-54', '55+'],
+  limba_materna: ['Română', 'Maghiară', 'Germană', 'Altceva'],
   lectura_placere: ['Aproape niciodată', 'Câteva cărți pe an', 'O carte pe lună', 'Mai multe cărți pe lună', 'Aproape zilnic'],
   lectura_literatura_romana: ['Niciodată', 'Rar, câteva fragmente pe an', 'Câteva cărți pe an', 'Lunar', 'Săptămânal sau mai des'],
   bac_raspuns: ['Notă', 'Nu am susținut bacalaureatul', 'Nu mai țin minte', 'Prefer să nu răspund']
@@ -27,5 +27,6 @@ export const questionnaire = {
 
 export type Questionnaire = {
   varsta: string; limba_materna: string; lectura_placere: string; lectura_literatura_romana: string;
+  limba_materna_alta: string | null;
   placere_literatura_liceu: number; bac_raspuns: string; nota_bac: number | null;
 };

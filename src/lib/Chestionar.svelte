@@ -11,6 +11,7 @@
 
   let varsta = $state('');
   let limba = $state('');
+  let limbaAlta = $state('');
   let lectura = $state('');
   let lecturaRo = $state('');
   let placere = $state<number>();
@@ -25,7 +26,8 @@
     return value >= 1 && value <= 10 ? value : null;
   });
   const gradeInvalid = $derived(bac === 'Notă' && nota.trim() !== '' && grade === null);
-  const complete = $derived(!!varsta && !!limba && !!lectura && !!lecturaRo && placere !== undefined &&
+  const otherLanguage = $derived(limbaAlta.trim().replace(/\s+/g, ' '));
+  const complete = $derived(!!varsta && !!limba && (limba !== 'Altceva' || otherLanguage.length > 0) && !!lectura && !!lecturaRo && placere !== undefined &&
     !!bac && (bac !== 'Notă' || grade !== null));
 
   let guarded = $state(true);
@@ -41,7 +43,8 @@
     busy = true;
     try {
       await onsubmit({
-        varsta, limba_materna: limba, lectura_placere: lectura, lectura_literatura_romana: lecturaRo,
+        varsta, limba_materna: limba, limba_materna_alta: limba === 'Altceva' ? otherLanguage : null,
+        lectura_placere: lectura, lectura_literatura_romana: lecturaRo,
         placere_literatura_liceu: placere!, bac_raspuns: bac, nota_bac: bac === 'Notă' ? grade : null
       });
     } finally {
@@ -64,9 +67,15 @@
 
     <fieldset>
       <legend>2. Limba maternă</legend>
-      {#each questionnaire.limba_materna as option}
-        <label class="choice"><input type="radio" name="limba" value={option} bind:group={limba} /> {option}</label>
+      {#each questionnaire.limba_materna.slice(0, -1) as option}
+        <label class="choice"><input type="radio" name="limba" value={option} bind:group={limba} onchange={() => { limbaAlta = ''; }} /> {option}</label>
       {/each}
+      <label class="choice grade">
+        <input type="radio" name="limba" value="Altceva" bind:group={limba} />
+        <span>Altceva:</span>
+        <input class="grade-input other-input" type="text" maxlength="100" autocomplete="off" placeholder="scrie limba"
+          aria-label="Altă limbă maternă" bind:value={limbaAlta} oninput={() => { limba = 'Altceva'; }} />
+      </label>
     </fieldset>
 
     <fieldset>
@@ -128,6 +137,7 @@
   .scale { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }
   .grade { flex-wrap: wrap; }
   .grade-input { font: inherit; width: 9rem; padding: .45rem .6rem; border: 1px solid #a4b3c7; border-radius: .45rem; }
+  .other-input { width: 14rem; max-width: 100%; }
   .grade-input[aria-invalid="true"] { border-color: #982c21; }
   .field-error { margin: 0; color: #982c21; font-size: 1rem; }
   .actions { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
