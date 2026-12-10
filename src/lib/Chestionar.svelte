@@ -9,11 +9,13 @@
     onsubmit: (answers: Questionnaire) => void | Promise<void>; onleave: () => void
   } = $props();
 
+  let gen = $state('');
   let varsta = $state('');
   let limba = $state('');
   let limbaAlta = $state('');
   let lectura = $state('');
   let lecturaRo = $state('');
+  let placereLectura = $state<number>();
   let placere = $state<number>();
   let bac = $state('');
   let nota = $state('');
@@ -27,7 +29,7 @@
   });
   const gradeInvalid = $derived(bac === 'Notă' && nota.trim() !== '' && grade === null);
   const otherLanguage = $derived(limbaAlta.trim().replace(/\s+/g, ' '));
-  const complete = $derived(!!varsta && !!limba && (limba !== 'Altceva' || otherLanguage.length > 0) && !!lectura && !!lecturaRo && placere !== undefined &&
+  const complete = $derived(!!gen && placereLectura !== undefined && !!varsta && !!limba && (limba !== 'Altceva' || otherLanguage.length > 0) && !!lectura && !!lecturaRo && placere !== undefined &&
     !!bac && (bac !== 'Notă' || grade !== null));
 
   let guarded = $state(true);
@@ -43,6 +45,7 @@
     busy = true;
     try {
       await onsubmit({
+        gen, placere_lectura: placereLectura!,
         varsta, limba_materna: limba, limba_materna_alta: limba === 'Altceva' ? otherLanguage : null,
         lectura_placere: lectura, lectura_literatura_romana: lecturaRo,
         placere_literatura_liceu: placere!, bac_raspuns: bac, nota_bac: bac === 'Notă' ? grade : null
@@ -52,21 +55,29 @@
     }
   }
 
-  const scale = [1, 2, 3, 4, 5];
+  // Both liking questions use the same 1-6 scale.
+  const scale = [1, 2, 3, 4, 5, 6];
 </script>
 
 <main>
   <h1>Chestionar</h1>
   <form onsubmit={submit} aria-busy={pending} novalidate>
     <fieldset>
-      <legend>1. Vârsta</legend>
+      <legend>1. Genul</legend>
+      {#each questionnaire.gen as option}
+        <label class="choice"><input type="radio" name="gen" value={option} bind:group={gen} /> {option}</label>
+      {/each}
+    </fieldset>
+
+    <fieldset>
+      <legend>2. Vârsta</legend>
       {#each questionnaire.varsta as option}
         <label class="choice"><input type="radio" name="varsta" value={option} bind:group={varsta} /> {option}</label>
       {/each}
     </fieldset>
 
     <fieldset>
-      <legend>2. Limba maternă</legend>
+      <legend>3. Limba maternă</legend>
       {#each questionnaire.limba_materna.slice(0, -1) as option}
         <label class="choice"><input type="radio" name="limba" value={option} bind:group={limba} onchange={() => { limbaAlta = ''; }} /> {option}</label>
       {/each}
@@ -79,22 +90,32 @@
     </fieldset>
 
     <fieldset>
-      <legend>3. Cât de mult citești de plăcere, în general?</legend>
+      <legend>4. Cât de mult citești de plăcere, în general?</legend>
       {#each questionnaire.lectura_placere as option}
         <label class="choice"><input type="radio" name="lectura" value={option} bind:group={lectura} /> {option}</label>
       {/each}
     </fieldset>
 
     <fieldset>
-      <legend>4. Cât de des citești literatură română, fie clasică, fie contemporană (în afara obligațiilor școlare)?</legend>
+      <legend>5. Cât de des citești literatură română, fie clasică, fie contemporană (în afara obligațiilor școlare)?</legend>
       {#each questionnaire.lectura_literatura_romana as option}
         <label class="choice"><input type="radio" name="lectura-ro" value={option} bind:group={lecturaRo} /> {option}</label>
       {/each}
     </fieldset>
 
     <fieldset>
-      <legend>5. Ți-a plăcut literatura română la liceu?</legend>
-      <p class="hint">1 = deloc, 5 = foarte mult</p>
+      <legend>6. Cât de mult îți place să citești?</legend>
+      <p class="hint">1 = deloc, 6 = foarte mult</p>
+      <div class="scale">
+        {#each scale as value}
+          <label class="choice"><input type="radio" name="placere-lectura" value={value} bind:group={placereLectura} /> {value}</label>
+        {/each}
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>7. Ți-a plăcut literatura română la liceu?</legend>
+      <p class="hint">1 = deloc, 6 = foarte mult</p>
       <div class="scale">
         {#each scale as value}
           <label class="choice"><input type="radio" name="placere" value={value} bind:group={placere} /> {value}</label>
@@ -103,7 +124,7 @@
     </fieldset>
 
     <fieldset>
-      <legend>6. Ce notă ai luat la examenul de bacalaureat la limba și literatura română?</legend>
+      <legend>8. Ce notă ai luat la examenul de bacalaureat la limba și literatura română?</legend>
       <label class="choice grade">
         <input type="radio" name="bac" value="Notă" bind:group={bac} />
         <span>Nota:</span>

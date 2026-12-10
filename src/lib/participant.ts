@@ -31,6 +31,7 @@ export type StepTiming = PairTiming | QuizTiming;
 
 // Questionnaire answers, stored with the exact labels shown on the page.
 export const questionnaire = {
+  gen: ['Feminin', 'Masculin', 'Altul', 'Prefer să nu răspund'],
   varsta: ['18-24', '25-34', '35-44', '45-54', '55+'],
   limba_materna: ['Română', 'Maghiară', 'Germană', 'Altceva'],
   lectura_placere: ['Aproape niciodată', 'Câteva cărți pe an', 'O carte pe lună', 'Mai multe cărți pe lună', 'Aproape zilnic'],
@@ -38,7 +39,9 @@ export const questionnaire = {
   bac_raspuns: ['Notă', 'Nu am susținut bacalaureatul', 'Nu mai țin minte', 'Prefer să nu răspund']
 } as const;
 
+// placere_lectura and placere_literatura_liceu are scales from 1 (deloc) to 6 (foarte mult).
 export type Questionnaire = {
+  gen: string; placere_lectura: number;
   varsta: string; limba_materna: string; lectura_placere: string; lectura_literatura_romana: string;
   limba_materna_alta: string | null;
   placere_literatura_liceu: number; bac_raspuns: string; nota_bac: number | null;
