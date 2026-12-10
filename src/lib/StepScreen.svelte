@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Minimum reading time before the next action unlocks: second text, pair answer, quiz options.
+  // Minimum reading time before the next action unlocks: second text, pair answer, quiz confirmation ("Continuă").
   const READ_DELAY_MS = 5000;
   // After every screen change, clicks are ignored for this long (double-click guard).
   const SCREEN_GUARD_MS = 800;
@@ -98,9 +98,9 @@
   const labels = ['A', 'B'] as const;
   let pair = $state<HTMLDivElement>();
 
+  // Quiz options can be chosen and changed right away; only "Continuă" waits READ_DELAY_MS.
   function choose(letter: Letter) {
     if (guarded || pending) return;
-    if (step?.tip === 'grila' && !readDone()) return;
     selected = letter;
   }
 
@@ -116,7 +116,7 @@
         decision_ms: Math.round(now - startedAt), tab_hidden: hidden, hidden_ms: hiddenTotal()
       };
     } else {
-      if (shownAt === undefined) return;
+      if (shownAt === undefined || !readDone()) return;
       timing ??= { grila_ms: Math.round(now - shownAt), tab_hidden: hidden, hidden_ms: hiddenTotal() };
     }
     busy = true;
@@ -184,7 +184,7 @@
       <p>După unele perechi vei primi o întrebare cu patru variante despre unul dintre fragmentele citite. Alege varianta care se potrivește cel mai bine cu textul. Vei folosi același buton, din stânga jos.</p>
       <ul>
         <li>Nu te poți întoarce la pasul anterior.</li>
-        <li>Te rugăm să nu folosești căutarea pe internet sau alte aplicații în timpul studiului.</li>
+        <li>Te rugăm să rămâi pe această pagină până la final. Nu schimba tabul, nu deschide alte ferestre sau aplicații și nu căuta pe internet în timpul studiului.</li>
       </ul>
       <p>Vei începe cu {trialTotal} pași de antrenament, care nu se înregistrează.</p>
     </article>
@@ -227,8 +227,8 @@
         <h1 class="question" tabindex="-1" bind:this={heading}>{step.question}</h1>
         <div class="options" role="group" aria-label="Variante">
           {#each step.options as option (option.letter)}
-            <button type="button" aria-pressed={selected === option.letter} disabled={pending || guarded || waitLeft > 0 || !!timing}
-              class:guarded class:waiting={waitLeft > 0} onclick={() => choose(option.letter)}>
+            <button type="button" aria-pressed={selected === option.letter} disabled={pending || guarded || !!timing}
+              class:guarded onclick={() => choose(option.letter)}>
               <strong>{option.letter}</strong>
               <span>{option.text}</span>
             </button>
@@ -257,8 +257,8 @@
         {@render countdown()}
       </button>
     {:else if step}
-      <button type="button" class="continue" class:guarded={guarded && !!selected && !pending}
-        disabled={guarded || !selected || pending || (step.tip === 'pereche' && startedAt === undefined)}
+      <button type="button" class="continue" class:guarded={guarded && !!selected && !pending && waitLeft === 0}
+        disabled={guarded || !selected || pending || (step.tip === 'pereche' && startedAt === undefined) || (step.tip === 'grila' && waitLeft > 0)}
         onclick={submit}>
         {pending ? 'Se salvează…' : 'Continuă'}
         {#if step.tip === 'grila'}{@render countdown()}{/if}
@@ -327,7 +327,6 @@
   .continue { background: #dce8f8; color: #000; font-size: 1.2rem; }
   .continue:disabled:not(.guarded) { background: #e6ebf2; }
   .countdown { margin-inline-start: .5rem; font-size: .95rem; color: #4b5d76; font-variant-numeric: tabular-nums; }
-  .options button.waiting { background: #f3f5f8; color: #5b6b80; }
   .continue:not(:disabled):hover { background: #fff0cc; }
   button:not(:disabled):hover, button[aria-pressed="true"] { background: #fff0cc; border-color: #93601c; }
   button:focus-visible { outline: 3px solid #235695; outline-offset: 3px; }
