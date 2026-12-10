@@ -5,12 +5,12 @@
   const SCREEN_GUARD_MS = 800;
 
   import { tick } from 'svelte';
-  import type { Letter, PairTiming, Step } from './participant';
+  import type { Letter, Step, StepTiming } from './participant';
 
   let { step, trialTotal, realTotal, pending, error, selected = $bindable(), screen = null, oncontinue, onleave, onstart }: {
     step: Step | null; trialTotal: number; realTotal: number; pending: boolean; error: string;
     selected: Letter | undefined; screen?: 'instructions' | 'transition' | null;
-    oncontinue: (pas: number, letter: Letter, timing?: PairTiming) => void | Promise<void>;
+    oncontinue: (pas: number, letter: Letter, timing?: StepTiming) => void | Promise<void>;
     onleave: () => void; onstart?: () => void
   } = $props();
   let heading = $state<HTMLHeadingElement>();
@@ -20,7 +20,11 @@
   let textAMs = 0;
   let textBMs = 0;
   let hidden = false;
-  let timing = $state<PairTiming>();
+  // Total time the tab was hidden during the step, until the first click on "Continuă".
+  let hiddenMs = 0;
+  let hiddenSince: number | undefined;
+  // Fixed at the first click on "Continuă"; a retry after a failed save sends the same values.
+  let timing = $state<StepTiming>();
 
   // "In progress" flag: a handler that is already running ignores repeated presses.
   let busy = false;
@@ -48,8 +52,22 @@
     : Math.max(0, Math.ceil((shownAt + READ_DELAY_MS - clock) / 1000)));
   const readDone = () => shownAt !== undefined && performance.now() - shownAt >= READ_DELAY_MS;
 
+  // A pair is measured from "Citește primul text", a quiz from the moment the question is on screen.
+  function measuring() {
+    if (timing || !step || screen) return false;
+    return step.tip === 'grila' ? shownAt !== undefined : phase !== 'start';
+  }
+
   function visibilityChanged() {
-    if (phase !== 'start' && !timing && document.hidden) hidden = true;
+    const now = performance.now();
+    if (document.hidden) {
+      if (!measuring()) return;
+      hidden = true;
+      hiddenSince ??= now;
+    } else if (hiddenSince !== undefined) {
+      hiddenMs += now - hiddenSince;
+      hiddenSince = undefined;
+    }
   }
 
   async function advance() {
@@ -89,12 +107,17 @@
   async function submit() {
     if (busy || guarded) return;
     if (!step || !selected || pending) return;
+    const now = performance.now();
+    const hiddenTotal = () => Math.round(hiddenMs + (hiddenSince !== undefined ? now - hiddenSince : 0));
     if (step.tip === 'pereche') {
       if (startedAt === undefined) return;
       timing ??= {
         text_a_ms: textAMs, text_b_ms: textBMs,
-        decision_ms: Math.round(performance.now() - startedAt), tab_hidden: hidden
+        decision_ms: Math.round(now - startedAt), tab_hidden: hidden, hidden_ms: hiddenTotal()
       };
+    } else {
+      if (shownAt === undefined) return;
+      timing ??= { grila_ms: Math.round(now - shownAt), tab_hidden: hidden, hidden_ms: hiddenTotal() };
     }
     busy = true;
     try {
@@ -125,7 +148,10 @@
       if (step?.pas !== pas || screen !== current) return;
       heading?.focus();
       // A quiz starts its reading time once it is on screen (after any instructions or transition page).
-      if (!current && step?.tip === 'grila') shownAt = performance.now();
+      if (!current && step?.tip === 'grila') {
+        shownAt = performance.now();
+        visibilityChanged();
+      }
     });
     return () => clearTimeout(guardTimer);
   });
@@ -176,7 +202,7 @@
     {/if}
     {#key pas}
       {#if step.tip === 'pereche'}
-        <h1 class="question" tabindex="-1" bind:this={heading}>Care text este mai ușor de citit și de înțeles?</h1>
+        <h1 class="question" tabindex="-1" bind:this={heading}>Care text ar fi mai ușor de înțeles pentru un elev tipic de liceu?</h1>
         <div class="pair" role="group" aria-label="Fragmente" bind:this={pair}>
           {#each labels as label}
             {@const text = label === 'A' ? step.fragmentA : step.fragmentB}
@@ -201,7 +227,7 @@
         <h1 class="question" tabindex="-1" bind:this={heading}>{step.question}</h1>
         <div class="options" role="group" aria-label="Variante">
           {#each step.options as option (option.letter)}
-            <button type="button" aria-pressed={selected === option.letter} disabled={pending || guarded || waitLeft > 0}
+            <button type="button" aria-pressed={selected === option.letter} disabled={pending || guarded || waitLeft > 0 || !!timing}
               class:guarded class:waiting={waitLeft > 0} onclick={() => choose(option.letter)}>
               <strong>{option.letter}</strong>
               <span>{option.text}</span>
