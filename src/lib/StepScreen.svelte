@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The second text can be opened only after the first one has been on screen this long.
+  // Minimum reading time before the next action unlocks: second text, pair answer, quiz options.
   const READ_DELAY_MS = 5000;
   // After every screen change, clicks are ignored for this long (double-click guard).
   const SCREEN_GUARD_MS = 800;
@@ -7,9 +7,9 @@
   import { tick } from 'svelte';
   import type { Letter, PairTiming, Step } from './participant';
 
-  let { step, total, pending, error, selected = $bindable(), intro = false, oncontinue, onleave, onstart }: {
-    step: Step | null; total: number; pending: boolean; error: string;
-    selected: Letter | undefined; intro?: boolean;
+  let { step, trialTotal, realTotal, pending, error, selected = $bindable(), screen = null, oncontinue, onleave, onstart }: {
+    step: Step | null; trialTotal: number; realTotal: number; pending: boolean; error: string;
+    selected: Letter | undefined; screen?: 'instructions' | 'transition' | null;
     oncontinue: (pas: number, letter: Letter, timing?: PairTiming) => void | Promise<void>;
     onleave: () => void; onstart?: () => void
   } = $props();
@@ -33,16 +33,20 @@
     guardTimer = setTimeout(() => { guarded = false; }, SCREEN_GUARD_MS);
   }
 
-  // Countdown shown while the "second text" button waits for READ_DELAY_MS.
+  // When the current text or question became visible; the next action waits READ_DELAY_MS from here.
+  let shownAt = $state<number>();
+  const delayed = $derived(!screen && !!step &&
+    (step.tip === 'grila' || phase === 'a' || phase === 'b'));
   let clock = $state(0);
   $effect(() => {
-    if (phase !== 'a' || startedAt === undefined) return;
+    if (!delayed || shownAt === undefined) return;
     clock = performance.now();
     const timer = setInterval(() => { clock = performance.now(); }, 200);
     return () => clearInterval(timer);
   });
-  const waitLeft = $derived(phase === 'a' && startedAt !== undefined
-    ? Math.max(0, Math.ceil((startedAt + READ_DELAY_MS - clock) / 1000)) : 0);
+  const waitLeft = $derived(!delayed ? 0 : shownAt === undefined ? Math.ceil(READ_DELAY_MS / 1000)
+    : Math.max(0, Math.ceil((shownAt + READ_DELAY_MS - clock) / 1000)));
+  const readDone = () => shownAt !== undefined && performance.now() - shownAt >= READ_DELAY_MS;
 
   function visibilityChanged() {
     if (phase !== 'start' && !timing && document.hidden) hidden = true;
@@ -52,18 +56,20 @@
     if (busy || guarded) return;
     if (phase !== 'start' && startedAt === undefined) return;
     if (phase === 'compare') return;
+    if ((phase === 'a' || phase === 'b') && !readDone()) return;
     const now = performance.now();
-    if (phase === 'a' && now - startedAt! < READ_DELAY_MS) return;
     busy = true;
     try {
       if (phase === 'a') textAMs = Math.round(now - startedAt!);
       if (phase === 'b') textBMs = Math.round(now - startedAt!);
       startedAt = undefined;
+      shownAt = undefined;
       phase = phase === 'start' ? 'a' : phase === 'a' ? 'b' : 'compare';
       screenChanged();
       await tick();
       // Measure after the new fragment has been inserted in the visible UI.
       startedAt = performance.now();
+      if (phase === 'a' || phase === 'b') shownAt = startedAt;
       visibilityChanged();
       (phase === 'compare' ? heading : pair?.querySelector<HTMLElement>('article:not(.masked)'))?.focus();
     } finally {
@@ -76,6 +82,7 @@
 
   function choose(letter: Letter) {
     if (guarded || pending) return;
+    if (step?.tip === 'grila' && !readDone()) return;
     selected = letter;
   }
 
@@ -112,9 +119,14 @@
 
   $effect(() => {
     const pas = step?.pas;
-    const showingIntro = intro;
+    const current = screen;
     screenChanged();
-    void tick().then(() => { if (step?.pas === pas && intro === showingIntro) heading?.focus(); });
+    void tick().then(() => {
+      if (step?.pas !== pas || screen !== current) return;
+      heading?.focus();
+      // A quiz starts its reading time once it is on screen (after any instructions or transition page).
+      if (!current && step?.tip === 'grila') shownAt = performance.now();
+    });
     return () => clearTimeout(guardTimer);
   });
 </script>
@@ -124,18 +136,43 @@
   <span>„{text}”</span>
 {/snippet}
 
+{#snippet countdown()}
+  {#if waitLeft > 0}<span class="countdown" aria-hidden="true">{waitLeft} s</span>{/if}
+{/snippet}
+
 <svelte:document onvisibilitychange={visibilityChanged} />
 
 <main>
-  {#if step && intro}
-    <h1 tabindex="-1" bind:this={heading}>Începe experimentul</h1>
-    <p class="intro">Antrenamentul s-a încheiat. Urmează perechile experimentului, cu același mod de lucru.</p>
+  {#if step && screen === 'instructions'}
+    <article class="page">
+      <h1 tabindex="-1" bind:this={heading}>Cum funcționează</h1>
+      <p>În acest studiu vei vedea perechi de fragmente din opere studiate în programa de liceu la limba și literatura română.</p>
+      <p>Pentru fiecare pereche:</p>
+      <ol>
+        <li>Apasă „Citește primul text”.</li>
+        <li>Citește cu atenție primul fragment, apoi apasă „Citește al doilea text”.</li>
+        <li>Citește al doilea fragment și apasă butonul „Alege textul mai ușor”.</li>
+        <li>Alege textul.</li>
+      </ol>
+      <p>Nu există răspunsuri corecte sau greșite.<br />Nu e nevoie să cunoști opera sau autorul.</p>
+      <p>După unele perechi vei primi o întrebare cu patru variante despre unul dintre fragmentele citite. Alege varianta care se potrivește cel mai bine cu textul. Vei folosi același buton, din stânga jos.</p>
+      <ul>
+        <li>Nu te poți întoarce la pasul anterior.</li>
+        <li>Te rugăm să nu folosești căutarea pe internet sau alte aplicații în timpul studiului.</li>
+      </ul>
+      <p>Vei începe cu {trialTotal} pași de antrenament, care nu se înregistrează.</p>
+    </article>
+  {:else if step && screen === 'transition'}
+    <article class="page">
+      <h1 tabindex="-1" bind:this={heading}>Ai terminat antrenamentul.</h1>
+      <p>Poți începe experimentul.</p>
+    </article>
   {:else if step}
     {@const pas = step.pas}
-    {#if step.trial}
-      <p class="trial-banner" aria-label="Antrenament">Antrenament {step.trial.k}/{step.trial.total}</p>
+    {#if step.faza === 'trial'}
+      <p class="trial-indicator">Antrenament: {pas} din {trialTotal}</p>
     {:else}
-      <p class="progress" aria-label="Progres">{pas} / {total}</p>
+      <p class="progress">Pasul {pas - trialTotal} din {realTotal}</p>
     {/if}
     {#key pas}
       {#if step.tip === 'pereche'}
@@ -164,8 +201,8 @@
         <h1 class="question" tabindex="-1" bind:this={heading}>{step.question}</h1>
         <div class="options" role="group" aria-label="Variante">
           {#each step.options as option (option.letter)}
-            <button type="button" aria-pressed={selected === option.letter} disabled={pending || guarded}
-              class:guarded onclick={() => choose(option.letter)}>
+            <button type="button" aria-pressed={selected === option.letter} disabled={pending || guarded || waitLeft > 0}
+              class:guarded class:waiting={waitLeft > 0} onclick={() => choose(option.letter)}>
               <strong>{option.letter}</strong>
               <span>{option.text}</span>
             </button>
@@ -176,29 +213,34 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
   {:else}
-    <h1 tabindex="-1" bind:this={heading}>Ai terminat sesiunea</h1>
+    <article class="page">
+      <h1 tabindex="-1" bind:this={heading}>Mulțumim!</h1>
+      <p>Ai terminat studiul.</p>
+    </article>
   {/if}
   <div class="session-actions">
-    {#if step && intro}
-      <button type="button" class="continue" class:guarded disabled={guarded} onclick={start}>Începe experimentul</button>
+    {#if step && screen}
+      <button type="button" class="continue" class:guarded disabled={guarded} onclick={start}>
+        {screen === 'instructions' ? 'Începe antrenamentul' : 'Începe'}
+      </button>
     {:else if step?.tip === 'pereche' && phase !== 'compare'}
-      <button type="button" class="continue" class:guarded
+      <!-- The guard keeps the normal look only when nothing else disables the button. -->
+      <button type="button" class="continue" class:guarded={guarded && waitLeft === 0 && !(phase !== 'start' && startedAt === undefined)}
         disabled={guarded || (phase !== 'start' && startedAt === undefined) || waitLeft > 0} onclick={advance}>
         {phase === 'start' ? 'Citește primul text' : phase === 'a' ? 'Citește al doilea text' : 'Alege textul mai ușor'}
-        {#if waitLeft > 0}<span class="countdown" aria-hidden="true">{waitLeft} s</span>{/if}
+        {@render countdown()}
       </button>
     {:else if step}
-      <button type="button" class="continue" class:guarded
+      <button type="button" class="continue" class:guarded={guarded && !!selected && !pending}
         disabled={guarded || !selected || pending || (step.tip === 'pereche' && startedAt === undefined)}
         onclick={submit}>
         {pending ? 'Se salvează…' : 'Continuă'}
+        {#if step.tip === 'grila'}{@render countdown()}{/if}
       </button>
     {/if}
     <button type="button" class="leave" class:guarded disabled={guarded} onclick={leave}>Ieși din sesiune</button>
   </div>
 </main>
-
-
 
 <style>
   :global(body) {
@@ -215,8 +257,13 @@
     padding: clamp(2.75rem, 7vh, 4.5rem) clamp(1rem, 2vw, 2rem) calc(var(--actions-height) + env(safe-area-inset-bottom) + 1rem);
   }
   .progress { color: #4b5d76; font-size: 1.125rem; line-height: 1.2; font-variant-numeric: tabular-nums; margin: 0 0 .35rem; }
+  /* Plain amber text, no frame: marks practice steps only. */
+  .trial-indicator { color: #8a5a00; font-size: 1.125rem; line-height: 1.2; font-variant-numeric: tabular-nums; margin: 0 0 .35rem; }
   h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 .75rem; }
   .question { margin-inline-start: 1rem; }
+  .page { max-width: 46rem; font-size: 1.3rem; line-height: 1.45; }
+  .page p, .page ol, .page ul { margin: 0 0 .9rem; }
+  .page li { margin-bottom: .35rem; }
   .pair, .options { display: grid; gap: .65rem; }
   .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   button {
@@ -253,10 +300,8 @@
   .leave { grid-column: 2; justify-self: end; font-size: 1.2rem; }
   .continue { background: #dce8f8; color: #000; font-size: 1.2rem; }
   .continue:disabled:not(.guarded) { background: #e6ebf2; }
-  .trial-banner { display: inline-block; margin: 0 0 .35rem; padding: .2rem .7rem; border-radius: 999px; background: #fff0cc;
-    border: 1px solid #93601c; color: #5c3a0c; font-size: 1.125rem; line-height: 1.2; }
   .countdown { margin-inline-start: .5rem; font-size: .95rem; color: #4b5d76; font-variant-numeric: tabular-nums; }
-  .intro { font-size: 1.3rem; line-height: 1.4; margin: 0 0 1rem; }
+  .options button.waiting { background: #f3f5f8; color: #5b6b80; }
   .continue:not(:disabled):hover { background: #fff0cc; }
   button:not(:disabled):hover, button[aria-pressed="true"] { background: #fff0cc; border-color: #93601c; }
   button:focus-visible { outline: 3px solid #235695; outline-offset: 3px; }
@@ -270,10 +315,17 @@
   strong { color: #294974; font-size: 1.375rem; }
   .error { color: #982c21; }
 
-  @media (max-width: 44rem) { .pair { grid-template-columns: 1fr; } }
+  @media (max-width: 44rem) {
+    .pair { grid-template-columns: 1fr; }
+    /* On a phone the hidden text only needs its label, not a tall empty card. */
+    .reading { min-height: 8rem; }
+    .reading.masked { height: auto; min-height: 0; }
+    button, .reading { font-size: 1.25rem; }
+    .page { font-size: 1.15rem; }
+    .question { margin-inline-start: 0; }
+  }
   @media (max-width: 28rem) {
     main { --actions-height: 5.75rem; }
     .session-actions button { min-height: 3.75rem; padding: .5rem .65rem; line-height: 1.2; }
   }
 </style>
-
